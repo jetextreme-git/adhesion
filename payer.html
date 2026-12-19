@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Adhésion Jet Extrême – paiement</title>
+<style>
+  :root { --navy:#0B2545; --blue:#0B6E8A; --green:#1E7B4D; --orange:#FFF1E3; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; background: #F3F7FA; color: #102A43; }
+  header { background: var(--navy); color: #fff; padding: 28px 20px 24px; }
+  header small { color: #7FD3E8; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; font-size: 12px; }
+  header h1 { margin: 6px 0 0; font-size: 26px; line-height: 1.15; }
+  main { max-width: 520px; margin: 0 auto; padding: 20px 16px 40px; }
+  .msg { border-radius: 12px; padding: 14px 16px; margin: 0 0 16px; line-height: 1.45; }
+  .msg.ok { background: #EAF7F0; color: #1E5E3C; }
+  .msg.info { background: var(--orange); color: #6B3A00; }
+  .msg.err { background: #FDECEC; color: #8A1C1C; }
+  .etape { background: #fff; border: 1px solid #C9D8E2; border-radius: 14px; padding: 16px; margin: 0 0 14px; }
+  .etape.active { border: 2px solid var(--blue); }
+  .etape.payee { background: #EAF7F0; border-color: #BFE3CF; }
+  .etape h2 { margin: 0; font-size: 18px; }
+  .etape p { margin: 6px 0 0; color: #486581; }
+  .btn { display: block; width: 100%; margin-top: 12px; border: 0; border-radius: 10px; padding: 15px 16px; background: var(--blue); color: #fff; font-size: 17px; font-weight: 700; cursor: pointer; }
+  .btn[disabled] { opacity: .6; cursor: wait; }
+  .lock { color: #627D98; }
+  .fini { text-align: center; padding: 26px 16px; }
+  .fini h2 { color: var(--green); font-size: 24px; margin: 10px 0 6px; }
+  .note { font-size: 14px; color: #627D98; line-height: 1.5; }
+  .spin { text-align: center; padding: 40px 0; color: #627D98; }
+</style>
+</head>
+<body>
+<header>
+  <small>Jet Extrême · La Bruère-sur-Loir</small>
+  <h1 id="titre">Adhésion – paiement</h1>
+</header>
+<main id="app"><div class="spin">Chargement…</div></main>
+
+<script>
+/* ====== À RENSEIGNER : adresse de l'application Web Apps Script (…/exec) ====== */
+const API = 'https://script.google.com/macros/s/AKfycbz0onbNChAn2C-GlFA3tXnIEFMWjXaIDH66PzNX-2EltrYYwLE31R7k-G1DQaYp8Az-/exec';
+/* ============================================================================= */
+
+const qs = new URLSearchParams(location.search);
+const token = qs.get('t') || '';
+const app = document.getElementById('app');
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+async function appel(params) {
+  const url = API + '?' + new URLSearchParams(Object.assign({ t: token }, params)).toString();
+  // credentials: 'omit' → aucun cookie Google envoyé : pas de blocage « plusieurs comptes »
+  const r = await fetch(url, { credentials: 'omit', cache: 'no-store' });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.erreur || 'Erreur');
+  return j;
+}
+
+function afficher(etat, message) {
+  if (!etat.connu) {
+    app.innerHTML = '<div class="msg err">Ce lien de paiement n\'est pas valide. Utilise le lien reçu par mail ou contacte le bureau.</div>';
+    return;
+  }
+  document.getElementById('titre').textContent = 'Adhésion ' + etat.saison + ' – paiement';
+  let html = message || '';
+  if (etat.complet) {
+    html += '<div class="etape fini"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#1E7B4D" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m7 12 3.5 3.5L17 9"/></svg>' +
+      '<h2>Adhésion réglée</h2><p>Merci ' + esc(etat.prenom) + ', ta cotisation et ta caution sont bien reçues.</p>' +
+      '<p class="note">Tu vas recevoir par mail le récapitulatif de ton adhésion avec le règlement intérieur.</p></div>';
+    app.innerHTML = html;
+    return;
+  }
+  html += '<p>Bonjour <b>' + esc(etat.prenom) + ' ' + esc(etat.nom) + '</b>,<br>ton adhésion n\'est validée qu\'une fois <b>les ' + etat.etapes.length + ' paiements</b> effectués.</p>';
+  let boutonPlace = false;
+  etat.etapes.forEach((e, i) => {
+    const titre = 'Étape ' + (i + 1) + '/' + etat.etapes.length + ' – ' + esc(e.libelle) + ' : ' + esc(e.montant);
+    if (e.paye) {
+      html += '<div class="etape payee"><h2>✓ ' + titre + '</h2><p>Payée, merci !</p></div>';
+    } else if (!boutonPlace) {
+      boutonPlace = true;
+      html += '<div class="etape active"><h2>' + titre + '</h2>' +
+        (e.type === 'caution' ? '<p>Remboursée sur HelloAsso après ta participation à la journée boulot.</p>' : '<p>Paiement sécurisé par carte bancaire sur HelloAsso.</p>') +
+        '<button class="btn" id="payer">Payer l\'étape ' + (i + 1) + ' sur HelloAsso</button></div>';
+    } else {
+      html += '<div class="etape lock"><h2>🔒 ' + titre + '</h2><p>S\'affichera après l\'étape précédente.</p></div>';
+    }
+  });
+  html += '<p class="note">HelloAsso te propose une contribution facultative à son fonctionnement : tu peux la modifier ou la mettre à 0 €.</p>';
+  app.innerHTML = html;
+  const b = document.getElementById('payer');
+  if (b) b.onclick = payer;
+}
+
+async function payer() {
+  const b = document.getElementById('payer');
+  b.disabled = true; b.textContent = 'Ouverture de HelloAsso…';
+  try {
+    const r = await appel({ action: 'payer' });
+    if (r.url) { location.href = r.url; return; }
+    afficher(r);
+  } catch (e) {
+    b.disabled = false; b.textContent = 'Réessayer';
+    app.insertAdjacentHTML('afterbegin', '<div class="msg err">Impossible d\'ouvrir HelloAsso pour le moment. Réessaie dans un instant.</div>');
+  }
+}
+
+async function demarrer() {
+  if (!token) { afficher({ connu: false }); return; }
+  try {
+    const id = qs.get('checkoutIntentId');
+    if (id) {
+      const r = await appel({ action: 'retour', id: id });
+      history.replaceState(null, '', location.pathname + '?t=' + encodeURIComponent(token));
+      if (r.paye) {
+        afficher(r, '<div class="msg ok"><b>Merci !</b> Ton paiement est bien enregistré.</div>');
+      } else if (qs.get('code') === 'refused' || qs.get('error') || qs.get('erreur')) {
+        afficher(r, '<div class="msg err">Le paiement n\'a pas abouti, tu peux réessayer.</div>');
+      } else {
+        app.innerHTML = '<div class="msg info">HelloAsso n\'a pas encore confirmé ton paiement. Patiente une minute puis ' +
+          '<a href="?t=' + encodeURIComponent(token) + '">recharge cette page</a>. <b>Ne paie pas une deuxième fois.</b></div>';
+      }
+      return;
+    }
+    if (qs.get('erreur')) {
+      const r = await appel({ action: 'etat' });
+      afficher(r, '<div class="msg err">Le paiement n\'a pas abouti, tu peux réessayer.</div>');
+      return;
+    }
+    afficher(await appel({ action: 'etat' }));
+  } catch (e) {
+    app.innerHTML = '<div class="msg err">Le service est momentanément indisponible. Réessaie dans quelques minutes ou contacte le bureau.</div>';
+  }
+}
+demarrer();
+</script>
+</body>
+</html>
