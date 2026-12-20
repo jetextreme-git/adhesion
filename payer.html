@@ -67,22 +67,26 @@ function afficher(etat, message) {
   let html = message || '';
   if (etat.complet) {
     html += '<div class="etape fini"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#1E7B4D" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m7 12 3.5 3.5L17 9"/></svg>' +
-      '<h2>Adhésion réglée</h2><p>Merci ' + esc(etat.prenom) + ', ta cotisation et ta caution sont bien reçues.</p>' +
-      '<p class="note">Tu vas recevoir par mail le récapitulatif de ton adhésion avec le règlement intérieur.</p></div>';
+      (etat.etapes.length > 1
+        ? '<h2>Caution réglée</h2><p>Merci ' + esc(etat.prenom) + ', ta caution est bien reçue.</p></div>'
+        : '<h2>Adhésion réglée</h2><p>Merci ' + esc(etat.prenom) + ', ta cotisation est bien reçue : ton adhésion est validée.</p>' +
+          '<p class="note">Tu vas recevoir par mail le récapitulatif de ton adhésion avec le règlement intérieur.</p></div>');
     app.innerHTML = html;
     return;
   }
-  html += '<p>Bonjour <b>' + esc(etat.prenom) + ' ' + esc(etat.nom) + '</b>,<br>ton adhésion n\'est validée qu\'une fois <b>les ' + etat.etapes.length + ' paiements</b> effectués.</p>';
+  const resteCaution = etat.etapes.some(e => e.type === 'caution' && !e.paye) && etat.etapes.every(e => e.type === 'caution' || e.paye);
+  html += '<p>Bonjour <b>' + esc(etat.prenom) + ' ' + esc(etat.nom) + '</b>,<br>' +
+    (resteCaution ? 'il reste à régler la caution des journées boulot.' : 'il reste à régler ta cotisation pour valider ton adhésion.') + '</p>';
   let boutonPlace = false;
   etat.etapes.forEach((e, i) => {
-    const titre = 'Étape ' + (i + 1) + '/' + etat.etapes.length + ' – ' + esc(e.libelle) + ' : ' + esc(e.montant);
+    const titre = (etat.etapes.length > 1 ? 'Étape ' + (i + 1) + '/' + etat.etapes.length + ' – ' : '') + esc(e.libelle) + ' : ' + esc(e.montant);
     if (e.paye) {
       html += '<div class="etape payee"><h2>✓ ' + titre + '</h2><p>Payée, merci !</p></div>';
     } else if (!boutonPlace) {
       boutonPlace = true;
       html += '<div class="etape active"><h2>' + titre + '</h2>' +
-        (e.type === 'caution' ? '<p>Remboursée sur HelloAsso après ta participation à la journée boulot.</p>' : '<p>Paiement sécurisé par carte bancaire sur HelloAsso.</p>') +
-        '<button class="btn" id="payer">Payer l\'étape ' + (i + 1) + ' sur HelloAsso</button></div>';
+        (e.type === 'caution' ? '<p>Tu n\'as participé à aucune des 2 journées boulot : comme convenu lors de ton adhésion, la caution est due.</p>' : '<p>Paiement sécurisé par carte bancaire sur HelloAsso.</p>') +
+        '<button class="btn" id="payer">Payer sur HelloAsso</button></div>';
     } else {
       html += '<div class="etape lock"><h2>🔒 ' + titre + '</h2><p>S\'affichera après l\'étape précédente.</p></div>';
     }
